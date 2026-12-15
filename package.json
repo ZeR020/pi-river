@@ -1,9 +1,26 @@
 {
   "name": "pi-river",
   "version": "0.3.0",
-  "description": "River.ai provider for Pi",
+  "description": "River AI provider for Pi Coding Agent with automatic model discovery, reasoning controls, and a dashboard for balance, token usage, cache efficiency, and per-model spending.",
   "keywords": [
-    "pi-package"
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "pi-extension",
+    "river",
+    "river-ai",
+    "riverai",
+    "llm",
+    "inference",
+    "provider",
+    "deepseek",
+    "kimi",
+    "glm",
+    "qwen",
+    "nemotron",
+    "quota",
+    "token-usage",
+    "cost-tracking"
   ],
   "license": "MIT",
   "author": "ZeR020",
