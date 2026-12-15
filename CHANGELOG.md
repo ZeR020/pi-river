@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1] - 2026-12-15
+
+- Expanded the npm description and keywords and added a [Pi package gallery](https://pi.dev/packages/pi-river) badge to the README. No changes to extension behavior.
+
 ## [0.3.0] - 2026-12-15
 
 - Redesigned `/river-quota` with separate Overview, Tokens, Models and Account tabs, a compact model table and a cache efficiency bar. Equal balance and available amounts now appear only once.

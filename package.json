@@ -1,6 +1,6 @@
 {
   "name": "pi-river",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "River AI provider for Pi Coding Agent with automatic model discovery, reasoning controls, and a dashboard for balance, token usage, cache efficiency, and per-model spending.",
   "keywords": [
     "pi-package",
