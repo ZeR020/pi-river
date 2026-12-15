@@ -41,6 +41,23 @@ Enter `/model`, search for `river`, and select a model. Enter `/thinking` to cho
 
 Requests use your River account and are billed by River. Your conversation content is sent to River when you use one of its models.
 
+## Check your balance and usage
+
+Enter `/river-quota` in interactive Pi. It uses the same River key as inference, even if you currently have another provider selected. A personal key shows your account; a team key shows the **whole team**, including usage outside Pi.
+
+| Tab | What you’ll see |
+| --- | --- |
+| **Balance** | Wallet balance, available funds (balance + credit limit − held funds), and 30-day spend |
+| **Tokens** | 30-day totals for requests, spend, prompt, completion, cached and uncached input, and training if present |
+| **Models** | Tokens, billed spend, share bars and input/output/cache details by model and event type for **1, 7 or 30 days** |
+| **Account** | Personal or team scope, wallet status, credit limit, held funds, balance update time and masked key ending |
+
+Use **Tab** / **Shift+Tab** to switch tabs, **r** to refresh, and **q** or **Esc** to close. On Models, use **←/→** to change the reporting period (default: 30 days) and **↑/↓** to scroll long lists.
+
+Cache hit rate is the percentage of prompt tokens served from cache. Cached tokens are already included in the prompt total. A dash means there were no prompt tokens. Model bars show share of reported model spend, or token share when spend is zero.
+
+The panel reads [River Console’s billed reports](https://console.river.ai/llms.txt) from `console.river.ai` only when opened or refreshed. It sends your River API key, not your conversation. Reports stay in the panel and are not saved to your chat. Recent charges can take time to appear.
+
 ## Models and thinking settings
 
 The extension has verified configuration for the following models. Context and output limits are in tokens; context includes both input and output.
@@ -49,6 +66,7 @@ The extension has verified configuration for the following models. Context and o
 | --- | ---: | ---: | --- |
 | DeepSeek-V4.1-Flash | 1,048,576 | 393,216 | Off / Low / High / Max |
 | DeepSeek-V4.1-Flash-1017 | 1,048,576 | 393,216 | Off / Low / High / Max |
+| DeepSeek-V4.1-Flash-1214 | 1,048,576 | 393,216 | Off / Low / High / Max |
 | GLM-5.3-Flash | 1,048,576 | 128,000 | Low / High / Max |
 | GLM-5.3 | 1,048,576 | 128,000 | Low / High / Max |
 | Nemotron-3.5-Super-VL-120B-A12B-NVFP4 | 1,048,576 | 1,048,575 | Off / Medium / High |
@@ -81,6 +99,7 @@ Pi tracks token usage and estimates cost using the extension's model pricing, in
 
 ## Troubleshooting
 
+- **Quota report unavailable:** check `/login river` for authentication errors. Press `r` to retry a failed report. Other reports remain visible if River returns an error for only one section.
 - **No River models appear:** check your API key with `/login river`, confirm it has inference access, and reopen `/model`. Catalog requests time out after five seconds.
 - **A model has no thinking options or unexpectedly small limits:** check whether its name says `unverified`. Update the extension and run `/reload`; if it is still unverified, its specifications have not been added yet.
 - **The model list cannot refresh:** cached models remain available after failed refreshes. `pi --offline` skips the startup model-list request, but River inference still needs an internet connection.

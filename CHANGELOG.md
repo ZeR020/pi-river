@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-15
+
+- Added `/river-quota` to show River Console balance, 30-day billed usage, cache hit rates, account details and per-model reports for 1, 7 and 30 days.
+- Added `deepseek-ai/DeepSeek-V4.1-Flash-1214` with 1,048,576 context, 393,216 maximum output and Off / Low / High / Max reasoning. Rates per million tokens: $0.12 input, $0.0024 cached input and $0.48 output.
+- Updated GLM-5.3 cached input to $0.13 and Nemotron input / cached input / output to $0.15 / $0.02 / $0.45 per million tokens.
+
 ## [0.1.2] - 2026-11-07
 
 - Added moonshotai/Kimi-K3.1-Pro from River's current documentation: 1,048,576 context, 1,048,575 maximum output, image input, and Off / Low / High / Max thinking levels (default Max; Off is a documented River extension). Priced at $2.00 input / $0.20 cached input / $10.00 output per million tokens.

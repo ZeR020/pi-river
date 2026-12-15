@@ -7,3 +7,5 @@ coverage/
 *.pem
 *.key
 auth.json
+/docs/superpowers/
+/.superpowers/

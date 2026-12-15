@@ -1,10 +1,12 @@
 import { ModelRuntime, type ExtensionAPI, type ProviderConfig } from "@earendil-works/pi-coding-agent";
 import { streamSimple as nativeStreamSimple } from "@earendil-works/pi-ai/compat";
+import { registerRiverQuota } from "./river-quota.ts";
 
 const BASE_URL = "https://api.river.ai/v1";
 const GLM = "zai-org/GLM-5.3-Flash";
 const DEEPSEEK = "deepseek-ai/DeepSeek-V4.1-Flash";
 const DEEPSEEK_1017 = "deepseek-ai/DeepSeek-V4.1-Flash-1017";
+const DEEPSEEK_1214 = "deepseek-ai/DeepSeek-V4.1-Flash-1214";
 const NEMOTRON = "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4";
 const QWEN = "Qwen/Qwen3.8-27B-FP8";
 const KIMI = "moonshotai/Kimi-K3";
@@ -46,6 +48,7 @@ const COMPAT = {
 const METADATA: Record<string, { contextWindow: number; maxTokens: number; image?: boolean }> = {
 	[DEEPSEEK]: { contextWindow: 1_048_576, maxTokens: 393_216 },
 	[DEEPSEEK_1017]: { contextWindow: 1_048_576, maxTokens: 393_216 },
+	[DEEPSEEK_1214]: { contextWindow: 1_048_576, maxTokens: 393_216 },
 	// River prints 128K; use 128,000 without assuming binary units.
 	[GLM]: { contextWindow: 1_048_576, maxTokens: 128_000 },
 	// https://docs.river.ai/guides/models/: the full GLM-5.3 is text only (served from nvidia/GLM-5.3-NVFP4).
@@ -59,9 +62,10 @@ const METADATA: Record<string, { contextWindow: number; maxTokens: number; image
 const PRICING: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
 	[DEEPSEEK]: { input: 0.12, output: 0.48, cacheRead: 0.0024, cacheWrite: 0 },
 	[DEEPSEEK_1017]: { input: 0.12, output: 0.48, cacheRead: 0.0024, cacheWrite: 0 },
+	[DEEPSEEK_1214]: { input: 0.12, output: 0.48, cacheRead: 0.0024, cacheWrite: 0 },
 	[GLM]: { input: 0.12, output: 0.40, cacheRead: 0.024, cacheWrite: 0 },
-	[GLM_FULL]: { input: 1.12, output: 3.52, cacheRead: 0.208, cacheWrite: 0 },
-	[NEMOTRON]: { input: 0.07, output: 0.37, cacheRead: 0.024, cacheWrite: 0 },
+	[GLM_FULL]: { input: 1.12, output: 3.52, cacheRead: 0.13, cacheWrite: 0 },
+	[NEMOTRON]: { input: 0.15, output: 0.45, cacheRead: 0.02, cacheWrite: 0 },
 	[QWEN]: { input: 0.10, output: 2.00, cacheRead: 0.02, cacheWrite: 0 },
 	[KIMI]: { input: 3.00, output: 15.00, cacheRead: 0.30, cacheWrite: 0 },
 	[KIMI_PRO]: { input: 2.00, output: 10.00, cacheRead: 0.20, cacheWrite: 0 },
@@ -92,7 +96,7 @@ export function riverThinking(id: string): { effort: boolean; map?: Record<strin
 	if (id === GLM || id === GLM_FULL) {
 		return { effort: true, map: { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" } };
 	}
-	if (id === DEEPSEEK || id === DEEPSEEK_1017) {
+	if (id === DEEPSEEK || id === DEEPSEEK_1017 || id === DEEPSEEK_1214) {
 		return { effort: true, map: { off: "none", minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" } };
 	}
 	if (id === NEMOTRON) {
@@ -235,4 +239,5 @@ export default async function (pi: ExtensionAPI) {
 	}
 	config.models = bootstrap;
 	pi.registerProvider("river", config);
+	registerRiverQuota(pi);
 }
