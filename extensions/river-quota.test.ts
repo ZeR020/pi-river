@@ -3,78 +3,37 @@ import test, { type TestContext } from "node:test";
 import type { ExtensionAPI, ExtensionCommandContext, RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type Component } from "@earendil-works/pi-tui";
 import registerRiver from "./river.ts";
-import { loadQuota } from "./river-console.ts";
 
 // Also suppress provider discovery when this test file runs outside test.sh.
 process.env.PI_OFFLINE = "1";
 
-// Shapes from riverai-org/river-cli tests/api_key_contract.rs and billing_usage_audit_contract.rs.
 const key = "rv_mock-private-1234";
 const wallet = {
-	team_id: "team-1", status: "active", balance_usd: 10, credit_limit_usd: 2, held_usd: 3,
-	available_usd: 9, balance_updated_at: "2026-11-01T12:00:00Z",
+	team_id: null as string | null, status: "active", balance_usd: 16.067209, credit_limit_usd: 0, held_usd: 0,
+	available_usd: 16.067209, balance_updated_at: "2026-11-01T12:00:00Z",
 };
-const summary = {
-	total_prompt_tokens: 100, total_cached_tokens: 75, total_completion_tokens: 20,
-	total_training_tokens: 0, total_tokens: 120, total_requests: 3, total_cost_usd: 1.5,
-};
-const row = {
-	model_name: "deepseek-ai/DeepSeek-V4.1-Flash-1214", event_type: "inference", prompt_tokens: 100,
-	cached_tokens: 75, completion_tokens: 20, training_tokens: 0, total_tokens: 120, request_count: 3, cost_usd: 1.5,
-};
-const reports: Record<string, unknown> = {
-	"/billing/balance": wallet,
-	"/usage/summary?days=30": summary,
-	"/usage/by-model?days=1": [],
-	"/usage/by-model?days=7": [{ ...row, cost_usd: 0 }],
-	"/usage/by-model?days=30": [row, { ...row, event_type: "training", prompt_tokens: 0, cached_tokens: 0,
-		completion_tokens: 0, training_tokens: 2000, total_tokens: 2000, cost_usd: 0.5 }],
-};
-const origin = "https://console.river.ai/api";
-
-test("Console requests billed account reports with the River key; caches are a subset of prompts", async (t) => {
-	const calls: [string, RequestInit][] = [];
-	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
-		calls.push([url, init]);
-		return Response.json(reports[url.slice(origin.length)]);
-	});
-	const snap = await loadQuota(key, new AbortController().signal);
-	assert.deepEqual(calls.map(([url]) => url).sort(), Object.keys(reports).map(path => origin + path).sort());
-	for (const [, init] of calls) {
-		assert.equal(init.method ?? "GET", "GET");
-		assert.equal(init.redirect, "error");
-		assert.equal(new Headers(init.headers).get("authorization"), `Bearer ${key}`);
-		assert.equal(new Headers(init.headers).get("user-agent"), "pi");
-		assert.ok(init.signal);
-	}
-	assert.equal(snap.wallet.data?.scope, "Team");
-	assert.equal(snap.wallet.data?.available, 9);
-	assert.equal(snap.summary.data?.uncached, 25);
-	assert.equal(snap.summary.data?.hit, 75);
-	assert.equal(snap.summary.data?.total, 120);
-	assert.equal(snap.models[30].data?.rows[0].share, 75);
-	assert.equal(snap.models[30].data?.rows[1].hit, undefined);
-	assert.equal(snap.models[30].data?.total, 2120);
-	assert.equal(snap.models[7].data?.shareBy, "tokens");
-	assert.equal(snap.models[7].data?.rows[0].share, 100);
-	assert.deepEqual(snap.models[1].data?.rows, []);
-	assert.ok(!JSON.stringify(snap).includes(key));
-});
-
-test("errors stay local to each report and never expose key, body or network errors", async (t) => {
+const account = { owner_email: "user@example.org", account_id: "id-321", low_balance_threshold_usd: 5,
+	created_at: "2026-02-01T00:00:00Z" };
+function report(size = 1, cost = 1.504) {
+	return {
+		series: Array.from({ length: size }, (_, i) => ({ label: size === 1 ? "deepseek-ai/DeepSeek-V4.1-Flash-1214" : `model-${i}`,
+			key: `model-${i}`, total_tokens: 120, total_cost_usd: cost / (i + 1) })),
+		buckets: [{ values: Array.from({ length: size }, () => ({ prompt_tokens: 100, cached_tokens: 75,
+			completion_tokens: 20, training_tokens: 0, request_count: 3 })) }],
+	};
+}
+function mockConsole(t: TestContext, balance = wallet, usage = report()) {
+	const calls: string[] = [];
 	t.mock.method(globalThis, "fetch", async (url: string) => {
-		if (url.includes("balance")) return new Response(key, { status: 403 });
-		if (url.includes("summary")) return Response.json(summary);
-		if (url.endsWith("=1")) throw Error(key);
-		if (url.endsWith("=7")) return Response.json([{ ...row, cached_tokens: 101 }]);
-		return new Response(`invalid ${key}`);
+		const path = new URL(url).pathname;
+		calls.push(path);
+		if (path === "/api/billing/balance") return Response.json(balance);
+		if (path === "/api/billing/account") return Response.json(account);
+		if (path === "/api/usage/aggregate") return Response.json(usage);
+		throw Error("Unexpected endpoint");
 	});
-	const snap = await loadQuota(key, new AbortController().signal);
-	assert.match(snap.wallet.error ?? "", /403/);
-	assert.equal(snap.summary.data?.cost, 1.5);
-	for (const report of Object.values(snap.models)) assert.ok(report.error);
-	assert.ok(!JSON.stringify(snap).includes(key));
-});
+	return calls;
+}
 
 async function command() {
 	const commands = new Map<string, RegisteredCommand["handler"]>();
@@ -114,35 +73,86 @@ test("only /river-quota registers; missing auth directs users to login without a
 	assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("quota follows Fireworks tabs, period navigation, masked account and compact display", async (t) => {
-	const fetch = t.mock.method(globalThis, "fetch", async (url: string) => Response.json(reports[url.slice(origin.length)]));
+test("Overview avoids duplicate funds, technical labels and six-decimal noise", async (t) => {
+	const calls = mockConsole(t);
 	const ui = await openPanel(t);
 	await tick();
-	assert.match(ui.render(), /Balance +Tokens +Models +Account/);
-	assert.match(ui.render(), /Available +\$9\.00/);
-	assert.match(ui.render(), /Spent +\$1\.50/);
-	ui.press("\x1b[Z");
-	assert.match(ui.render(), /Team/);
-	assert.match(ui.render(), /1234/);
-	assert.doesNotMatch(ui.render(), /private/);
-	ui.press("\t"); ui.press("\t");
-	assert.match(ui.render(), /Cache hit +75%/);
-	assert.match(ui.render(), /Uncached +25/);
-	ui.press("\t");
-	assert.match(ui.render(), /-1214/);
-	assert.match(ui.render(), /█.*75%/);
-	assert.match(ui.render(), /cache 75%/);
-	assert.match(ui.render(), /training/);
-	for (const width of [24, 48, 80]) assert.ok(ui.render(width).split("\n").every(line => visibleWidth(line) <= width));
-	ui.press("\x1b[C");
-	assert.match(ui.render(), /No usage/);
-	ui.press("\x1b[C");
-	assert.match(ui.render(), /token share/i);
-	ui.press("\x1b[D");
-	assert.match(ui.render(), /No usage/);
-	assert.equal(fetch.mock.callCount(), 5);
+	const view = ui.render();
+	assert.match(view, /Overview +Tokens +Models +Account/);
+	assert.match(view, /Today +Yesterday +Week +Month +90 Days +365 Days/);
+	assert.equal(view.match(/\$16\.07/g)?.length, 1);
+	assert.match(view, /\$1\.50\b/);
+	assert.match(view, /As of \d{1,2}:\d\d/);
+	assert.match(view, /\$0\.5013/);
+	assert.doesNotMatch(view, /Available|Personal|16\.067209|Account type|All Time/);
+	assert.deepEqual(calls.sort(), ["/api/billing/balance", "/api/usage/aggregate"]);
 	ui.press("q");
 	assert.ok(ui.closed());
+});
+
+test("period selection follows tabs, loads once, refresh preserves the tab and selected range", async (t) => {
+	const calls = mockConsole(t);
+	const ui = await openPanel(t);
+	await tick();
+	assert.match(ui.render(48), /Month/);
+	ui.press("\x1b[D");
+	await tick();
+	ui.press("\t");
+	assert.match(ui.render(48), /Week/);
+	assert.match(ui.render(), /Cache efficiency/);
+	assert.match(ui.render(), /█.*75%/);
+	assert.match(ui.render(), /Uncached +25/);
+	assert.doesNotMatch(ui.render(), /Spend|Spent|Requests|\$/);
+	ui.press("\t");
+	const model = ui.render().split("\n").find(line => line.includes("-1214"));
+	assert.match(model ?? "", /100 +20 +75% +\$1\.50 +█.*100%/);
+	assert.doesNotMatch(ui.render(), /shared_inference|deepseek-ai/);
+	ui.press("\x1b[C");
+	await tick();
+	assert.equal(calls.length, 3);
+	ui.press("r");
+	await tick();
+	assert.match(ui.render(48), /Month/);
+	assert.match(ui.render(), /-1214/);
+	assert.equal(calls.length, 5);
+	for (const width of [24, 40, 58, 70, 90, 130]) {
+		const view = ui.render(width);
+		assert.ok(view.split("\n").every(line => visibleWidth(line) <= width));
+		assert.match(view, /\$1\.50/);
+	}
+});
+
+test("Account loads lazily and shows only attributed fields, masked key and local dates", async (t) => {
+	const calls = mockConsole(t);
+	const ui = await openPanel(t);
+	await tick();
+	ui.press("\x1b[Z");
+	await tick();
+	const view = ui.render();
+	assert.match(view, /Personal/);
+	assert.match(view, /user@example\.org/);
+	assert.match(view, /id-321/);
+	assert.match(view, /rv_••••1234/);
+	assert.match(view, /Low balance alert +\$5\.00/);
+	const localDate = new Date(wallet.balance_updated_at).toLocaleDateString("en-US", { dateStyle: "medium" });
+	assert.ok(view.includes(localDate));
+	assert.doesNotMatch(view, /private|Credit limit|Held|Yesterday|Period|T12:00|2026-11/);
+	ui.press("\x1b[D"); ui.press("\t"); ui.press("\x1b[Z");
+	await tick();
+	assert.equal(calls.filter(path => path.endsWith("account")).length, 1);
+});
+
+test("unequal balances explain adjustments and team accounts never display a member email", async (t) => {
+	mockConsole(t, { ...wallet, team_id: "team-1", balance_usd: 10, available_usd: 9, credit_limit_usd: 2, held_usd: 3 });
+	const ui = await openPanel(t);
+	await tick();
+	assert.match(ui.render(), /Available +\$9\.00/);
+	assert.match(ui.render(), /\$2\.00 credit.*\$3\.00 held/);
+	ui.press("\x1b[Z");
+	await tick();
+	assert.match(ui.render(), /Team ID +team-1/);
+	assert.doesNotMatch(ui.render(), /user@example|id-321/);
+	assert.match(ui.render(), /Credit limit +\$2\.00/);
 });
 
 test("refresh and Escape cancel pending reports and ignore late results", async (t) => {
@@ -151,9 +161,9 @@ test("refresh and Escape cancel pending reports and ignore late results", async 
 	const pending = new Promise<void>(done => { resolve = done; });
 	t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
 		signals.push(init.signal!);
-		if (signals.length <= 5) await pending;
+		if (signals.length <= 2) await pending;
 		else if (url.includes("balance")) return new Response(key, { status: 401 });
-		return Response.json(reports[url.slice(origin.length)]);
+		return Response.json(url.includes("balance") ? wallet : report());
 	});
 	const ui = await openPanel(t);
 	assert.match(ui.render(), /Fetching River/);
@@ -164,27 +174,81 @@ test("refresh and Escape cancel pending reports and ignore late results", async 
 	await tick();
 	assert.match(ui.render(), /HTTP 401/);
 	assert.doesNotMatch(ui.render(), /private/);
-	assert.match(ui.render(), /Spent +\$1\.50/);
+	assert.match(ui.render(), /\$1\.50/);
 	ui.press("\x1b");
 	assert.ok(ui.closed());
-	assert.ok(signals[5].aborted);
+	assert.ok(signals[3].aborted);
 });
 
 test("long model reports keep the highest spend visible and allow scrolling without new requests", async (t) => {
-	const rows = Array.from({ length: 12 }, (_, i) => ({ ...row, model_name: `model-${i}`, cost_usd: 12 - i }));
-	const fetch = t.mock.method(globalThis, "fetch", async (url: string) => Response.json(
-		url.includes("by-model") ? rows : url.includes("balance") ? { ...wallet, team_id: null, status: "frozen" } : summary));
+	const calls = mockConsole(t, { ...wallet, status: "frozen" }, report(25, 0));
 	const ui = await openPanel(t);
 	await tick();
 	assert.match(ui.render(), /frozen/);
 	ui.press("\x1b[Z");
+	await tick();
 	assert.match(ui.render(), /Personal/);
 	ui.press("\x1b[Z");
 	assert.ok(ui.render().split("\n").length <= 24);
 	assert.match(ui.render(), /model-0 /);
-	for (let i = 0; i < rows.length; i++) ui.press("\x1b[B");
-	assert.match(ui.render(), /model-11 /);
+	assert.match(ui.render(), /token share/i);
+	for (let i = 0; i < 25; i++) ui.press("\x1b[B");
+	assert.match(ui.render(), /model-24 /);
 	ui.press("\x1b[C");
+	await tick();
 	assert.match(ui.render(), /model-0 /);
-	assert.equal(fetch.mock.callCount(), 5);
+	assert.equal(calls.length, 4);
+});
+
+test("a delayed period cannot replace a newer selection, and failed wallet lookups never open an account", async (t) => {
+	let resolve!: () => void;
+	const pending = new Promise<void>(done => { resolve = done; });
+	let queries = 0;
+	let accountCalls = 0;
+	t.mock.method(globalThis, "fetch", async (url: string) => {
+		if (url.includes("balance")) return new Response(null, { status: 403 });
+		if (url.includes("account")) { accountCalls++; return Response.json(account); }
+		const index = ++queries;
+		if (index === 1) await pending;
+		return Response.json(report(1, index));
+	});
+	const ui = await openPanel(t);
+	ui.press("\x1b[C");
+	await tick();
+	resolve();
+	await tick();
+	assert.match(ui.render(), /\$2\.00/);
+	assert.doesNotMatch(ui.render(), /\$1\.00/);
+	ui.press("\x1b[Z");
+	await tick();
+	assert.match(ui.render(), /403/);
+	assert.equal(accountCalls, 0);
+});
+
+test("sub-cent differences never produce two identical displayed amounts", async (t) => {
+	mockConsole(t, { ...wallet, balance_usd: 10, available_usd: 9.999, held_usd: 0.001 });
+	const ui = await openPanel(t);
+	await tick();
+	assert.match(ui.render(), /Available +\$9\.999/);
+});
+
+test("narrow calendar ranges include both years", async (t) => {
+	mockConsole(t);
+	t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 15, 12) });
+	const ui = await openPanel(t);
+	ui.press("\x1b[C"); ui.press("\x1b[C");
+	await tick();
+	assert.match(ui.render(24), /2025[\s\S]*2026/);
+});
+
+test("after widening the terminal, Up immediately moves away from the last row", async (t) => {
+	mockConsole(t, wallet, report(20));
+	const ui = await openPanel(t);
+	await tick();
+	ui.press("\t"); ui.press("\t");
+	ui.render(42);
+	for (let i = 0; i < 120; i++) ui.press("\x1b[B");
+	assert.match(ui.render(90), /model-19 /);
+	ui.press("\x1b[A");
+	assert.doesNotMatch(ui.render(90), /model-19 /);
 });

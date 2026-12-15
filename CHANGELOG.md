@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-15
+
+- Redesigned `/river-quota` with separate Overview, Tokens, Models and Account tabs, a compact model table and a cache efficiency bar. Equal balance and available amounts now appear only once.
+- Added local Today, Yesterday, Week, Month, 90 Days and 365 Days ranges across all usage tabs. Periods and billing details load on demand. Account shows a masked API key, personal billing details or team ID when provided, and relevant credit and hold information.
+
 ## [0.2.0] - 2026-12-15
 
 - Added `/river-quota` to show River Console balance, 30-day billed usage, cache hit rates, account details and per-model reports for 1, 7 and 30 days.

@@ -47,16 +47,20 @@ Enter `/river-quota` in interactive Pi. It uses the same River key as inference,
 
 | Tab | What you’ll see |
 | --- | --- |
-| **Balance** | Wallet balance, available funds (balance + credit limit − held funds), and 30-day spend |
-| **Tokens** | 30-day totals for requests, spend, prompt, completion, cached and uncached input, and training if present |
-| **Models** | Tokens, billed spend, share bars and input/output/cache details by model and event type for **1, 7 or 30 days** |
-| **Account** | Personal or team scope, wallet status, credit limit, held funds, balance update time and masked key ending |
+| **Overview** | Current wallet balance, selected-period spend, requests, tokens, models used and average cost per request |
+| **Tokens** | Input, output, cached and uncached tokens, cache hit rate and any training tokens |
+| **Models** | Input, output, cache hit rate, spend and share by model. River groups models beyond the first 20 under **Other**. |
+| **Account** | Account type, status, masked key, team ID or personal billing details when provided, and applicable wallet settings |
 
-Use **Tab** / **Shift+Tab** to switch tabs, **r** to refresh, and **q** or **Esc** to close. On Models, use **←/→** to change the reporting period (default: 30 days) and **↑/↓** to scroll long lists.
+Use **Tab** / **Shift+Tab** to switch tabs, **←/→** to change the period, **↑/↓** to scroll, **r** to refresh and **q** or **Esc** to close. Overview, Tokens and Models share the same selection. Refresh keeps the current view.
 
-Cache hit rate is the percentage of prompt tokens served from cache. Cached tokens are already included in the prompt total. A dash means there were no prompt tokens. Model bars show share of reported model spend, or token share when spend is zero.
+Periods use your terminal’s local time zone. **Today** starts at midnight, **Yesterday** covers the previous calendar day, **Week** starts on Monday and **Month** (default) starts on the first. **90 Days** and **365 Days** include today. The dates shown are the actual reporting range, not a lifetime total.
 
-The panel reads [River Console’s billed reports](https://console.river.ai/llms.txt) from `console.river.ai` only when opened or refreshed. It sends your River API key, not your conversation. Reports stay in the panel and are not saved to your chat. Recent charges can take time to appear.
+**Balance** is the current wallet balance, not a historical figure. **Available** appears only when it differs: River adds any credit limit (permitted overdraft) and subtracts funds held for GPU jobs. A frozen or closed wallet cannot spend.
+
+Cache hit rate is cached input divided by total input. Cached tokens are not counted twice. A dash means there were no input tokens. Model bars show share of spend, or token share if spend is zero.
+
+`/river-quota` requests [River Console’s billed reports](https://console.river.ai/llms.txt) from `console.river.ai` using your existing API key. Period reports and Account details load on demand and stay in memory until refresh or close. Account may show your personal billing email, so check before sharing your screen. Team accounts show the team ID rather than member emails. No conversation content is sent with these requests, and reports are not saved to chat. Recent charges can take time to appear.
 
 ## Models and thinking settings
 

@@ -1,6 +1,6 @@
 {
   "name": "pi-river",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "River.ai provider for Pi",
   "keywords": [
     "pi-package"
@@ -19,6 +19,7 @@
     "extensions/river.ts",
     "extensions/river-console.ts",
     "extensions/river-quota.ts",
+    "extensions/river-dashboard.ts",
     "CHANGELOG.md"
   ],
   "engines": {

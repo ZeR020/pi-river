@@ -1,7 +1,20 @@
 // Read-only account reports: https://console.river.ai/llms.txt
-export const periods = [1, 7, 30] as const;
-type Period = typeof periods[number];
-type Report<T> = { data: T; error?: never } | { error: string; data?: never };
+export const calendarPeriods = ["Today", "Yesterday", "Week", "Month", "90 Days", "365 Days"] as const;
+export type Period = typeof calendarPeriods[number];
+export type Report<T> = { data: T; error?: never } | { error: string; data?: never };
+
+// Calendar arithmetic keeps local midnight on both sides of a DST transition.
+export function periodRange(period: Period, now: Date) {
+	// A midnight clock jump can normalize today's midnight to 01:00. Construct
+	// each boundary from its own calendar date rather than copying that hour.
+	const midnight = (day: number) => new Date(now.getFullYear(), now.getMonth(), day);
+	const day = now.getDate();
+	const first: Record<Period, number> = {
+		Today: day, Yesterday: day - 1, Week: day - (now.getDay() + 6) % 7,
+		Month: 1, "90 Days": day - 89, "365 Days": day - 364,
+	};
+	return { start: midnight(first[period]), end: period === "Yesterday" ? midnight(day) : now };
+}
 
 type Fields = Record<string, unknown>;
 function fields(value: unknown): Fields {
@@ -27,75 +40,120 @@ function label(value: unknown): string {
 
 function wallet(body: unknown) {
 	const data = fields(body);
-	if (data.team_id !== null) label(data.team_id);
+	const teamId = data.team_id === null ? undefined : label(data.team_id);
 	const updated = data.balance_updated_at == null ? undefined : new Date(label(data.balance_updated_at)).toISOString();
 	return {
-		scope: data.team_id === null ? "Personal" : "Team",
+		scope: teamId ? "Team" : "Personal", teamId,
 		status: label(data.status), updated,
 		balance: amount(data.balance_usd), available: amount(data.available_usd),
 		limit: amount(data.credit_limit_usd), held: amount(data.held_usd),
 	};
 }
 
-function usage(data: Fields, prefix: "total_" | "") {
-	const prompt = count(data[`${prefix}prompt_tokens`]);
-	const cached = count(data[`${prefix}cached_tokens`]);
-	if (cached > prompt) throw Error();
+function account(body: unknown) {
+	const data = fields(body);
+	const owner = data.owner_email;
 	return {
-		prompt, cached, uncached: prompt - cached, hit: prompt ? 100 * cached / prompt : undefined,
-		completion: count(data[`${prefix}completion_tokens`]), training: count(data[`${prefix}training_tokens`]),
-		total: count(data.total_tokens), cost: amount(data[`${prefix}cost_usd`]),
-		requests: count(prefix ? data.total_requests : data.request_count),
+		email: typeof owner === "string" && /^[^\s@]+@[^\s@]+$/.test(owner) ? label(owner) : undefined,
+		accountId: data.account_id == null ? undefined : label(data.account_id),
+		alert: data.low_balance_threshold_usd == null ? undefined : amount(data.low_balance_threshold_usd),
+		created: data.created_at == null ? undefined : new Date(label(data.created_at)).toISOString(),
 	};
 }
 
-function modelUsage(body: unknown) {
-	if (!Array.isArray(body)) throw Error();
-	const models = body.map(item => {
+function counters() {
+	return { prompt: 0, completion: 0, cached: 0, training: 0, requests: 0 };
+}
+
+function cacheStats({ prompt, cached }: ReturnType<typeof counters>) {
+	return { uncached: prompt - cached, hit: prompt ? 100 * cached / prompt : undefined };
+}
+
+function aggregate(body: unknown) {
+	const { series, buckets } = fields(body);
+	if (!Array.isArray(series) || !Array.isArray(buckets)) throw Error();
+	const models = series.map(item => {
 		const data = fields(item);
-		return { model: label(data.model_name), event: label(data.event_type), ...usage(data, "") };
+		const other = data.is_other === true;
+		return { model: other ? "Other" : label(data.label), other, total: count(data.total_tokens),
+			cost: amount(data.total_cost_usd), ...counters() };
 	});
-	const total = models.reduce((sum, m) => sum + m.total, 0);
-	const cost = models.reduce((sum, m) => sum + m.cost, 0);
-	const shareBy = cost > 0 ? "spend" : "tokens";
-	const rows = models.map(m => ({
-		...m, share: cost > 0 ? 100 * m.cost / cost : total ? 100 * m.total / total : 0,
-	})).sort((a, b) => b.share - a.share);
-	return { rows, total, cost, shareBy };
-}
-
-export interface QuotaSnapshot {
-	wallet: Report<ReturnType<typeof wallet>>;
-	summary: Report<ReturnType<typeof usage>>;
-	models: Record<Period, Report<ReturnType<typeof modelUsage>>>;
-}
-
-export async function loadQuota(key: string, signal: AbortSignal): Promise<QuotaSnapshot> {
-	const deadline = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
-	async function read<T>(path: string, parse: (body: unknown) => T): Promise<Report<T>> {
-		try {
-			const response = await fetch(`https://console.river.ai/api/${path}`, {
-				headers: { Authorization: `Bearer ${key}`, Accept: "application/json", "User-Agent": "pi" },
-				signal: deadline, redirect: "error",
-			});
-			if (!response.ok) {
-				await response.body?.cancel();
-				const hint = response.status === 401 ? "; check /login river" : "";
-				return { error: `River Console: HTTP ${response.status}${hint}` };
-			}
-			try {
-				return { data: parse(await response.json()) };
-			} catch {
-				return { error: "Invalid River Console report" };
-			}
-		} catch {
-			return { error: deadline.aborted ? "River Console request timed out or cancelled" : "Cannot reach River Console" };
-		}
+	// River's bucket values are positional, not keyed by model name. Keep the
+	// original series order until all the buckets have been accumulated.
+	const totals = { ...counters(), total: 0, cost: 0 };
+	for (const bucket of buckets) {
+		const { values } = fields(bucket);
+		if (!Array.isArray(values) || values.length !== models.length) throw Error();
+		values.forEach((item, index) => {
+			const data = fields(item);
+			const prompt = count(data.prompt_tokens);
+			const cached = count(data.cached_tokens);
+			if (cached > prompt) throw Error();
+			const model = models[index];
+			model.prompt += prompt;
+			model.cached += cached;
+			model.completion += count(data.completion_tokens);
+			model.training += count(data.training_tokens);
+			model.requests += count(data.request_count);
+		});
 	}
-	const [balance, summary, day, week, month] = await Promise.all([
-		read("billing/balance", wallet),
-		read("usage/summary?days=30", body => usage(fields(body), "total_")),
-		...periods.map(days => read(`usage/by-model?days=${days}`, modelUsage)),
-	]);
-	return { wallet: balance, summary, models: { 1: day, 7: week, 30: month } };
+	for (const model of models) {
+		if (model.prompt + model.completion + model.training !== model.total) throw Error();
+		totals.total += model.total;
+		totals.cost += model.cost;
+		totals.requests += model.requests;
+		totals.prompt += model.prompt;
+		totals.completion += model.completion;
+		totals.training += model.training;
+		totals.cached += model.cached;
+	}
+	const rows = models.map(model => ({
+		...model, ...cacheStats(model),
+		share: totals.cost > 0 ? 100 * model.cost / totals.cost : totals.total ? 100 * model.total / totals.total : 0,
+	})).sort((a, b) => b.share - a.share);
+	return { ...totals, ...cacheStats(totals), rows };
+}
+
+export type Usage = ReturnType<typeof aggregate>;
+export type Wallet = ReturnType<typeof wallet>;
+export type Account = ReturnType<typeof account>;
+
+async function request<T>(key: string, signal: AbortSignal, path: string, parse: (body: unknown) => T): Promise<Report<T>> {
+	const deadline = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+	try {
+		const response = await fetch(`https://console.river.ai/api/${path}`, {
+			headers: { Authorization: `Bearer ${key}`, Accept: "application/json", "User-Agent": "pi" },
+			signal: deadline, redirect: "error",
+		});
+		if (!response.ok) {
+			await response.body?.cancel();
+			const hint = response.status === 401 ? "; check /login river" : "";
+			return { error: `River Console: HTTP ${response.status}${hint}` };
+		}
+		try {
+			return { data: parse(await response.json()) };
+		} catch {
+			return { error: "Invalid River Console report" };
+		}
+	} catch {
+		return { error: deadline.aborted ? "River Console request timed out or cancelled" : "Cannot reach River Console" };
+	}
+}
+
+export function loadWallet(key: string, signal: AbortSignal) {
+	return request(key, signal, "billing/balance", wallet);
+}
+
+export function loadAccount(key: string, signal: AbortSignal) {
+	return request(key, signal, "billing/account", account);
+}
+
+export async function loadUsage(key: string, range: ReturnType<typeof periodRange>, signal: AbortSignal): Promise<Report<Usage>> {
+	const { start, end } = range;
+	if (start.getTime() === end.getTime()) return { data: aggregate({ series: [], buckets: [] }) };
+	const query = new URLSearchParams({
+		start: start.toISOString(), end: end.toISOString(), group: "model", bucket: "month",
+		tz: Intl.DateTimeFormat().resolvedOptions().timeZone, limit: "20",
+	});
+	return request(key, signal, `usage/aggregate?${query}`, aggregate);
 }
