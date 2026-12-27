@@ -6,7 +6,7 @@ Use [River.ai](https://river.ai) models in [Pi](https://pi.dev), including DeepS
 
 ## Quick start
 
-You need **Pi 1.1.0 or newer**, Git, and a **River inference API key** from the [River console](https://console.river.ai). The extension has been tested with Pi 1.4.0.
+You need **Pi 1.1.0 or newer**, Git, and a **River inference API key** from the [River console](https://console.river.ai). The extension has been tested with Pi 1.5.0.
 
 ### 1. Install
 
@@ -73,6 +73,7 @@ The extension has verified configuration for the following models. Context and o
 | DeepSeek-V4.1-Flash-1214 | 1,048,576 | 393,216 | Off / Low / High / Max |
 | GLM-5.3-Flash | 1,048,576 | 128,000 | Low / High / Max |
 | GLM-5.3 | 1,048,576 | 128,000 | Low / High / Max |
+| GLM-5.4 | 262,144 | 128,000 | Low / High / Max |
 | Nemotron-3.5-Super-VL-120B-A12B-NVFP4 | 1,048,576 | 1,048,575 | Off / Medium / High |
 | Qwen3.8-27B-FP8 | 262,144 | 262,143 | Off / Low / Medium / XHigh |
 | Kimi-K3 | 1,048,576 | 1,048,575 | Off / Low / High / Max |
@@ -81,9 +82,9 @@ The extension has verified configuration for the following models. Context and o
 These models accept text and images, except the full GLM-5.3, which is text only. Reasoning tokens and the final answer share the output limit. River lists GLM output as `128K`; the extension conservatively uses 128,000.
 Pi may send a smaller output budget to leave room for your input and its context safety margin.
 
-GLM-5.3-Flash and the full GLM-5.3 cannot turn reasoning off. Every other listed model can, through its Off setting. River sets each model's default: maximum effort for GLM and Kimi, XHigh for Qwen, on for Nemotron, and off for DeepSeek.
+GLM-5.3-Flash, the full GLM-5.3 and GLM-5.4 cannot turn reasoning off. Every other listed model can, through its Off setting. River sets each model's default: maximum effort for GLM and Kimi, XHigh for Qwen, on for Nemotron, and off for DeepSeek.
 
-Specifications are based on River's [model documentation](https://docs.river.ai/guides/inference-models/), [reasoning controls](https://docs.river.ai/guides/inference-controls/). Kimi-K3.1-Pro's image input follows the model author's [vision guide](https://platform.kimi.ai/docs/guide/use-kimi-vision-model); its Off level is documented as a River extension.
+Specifications are based on River's [model documentation](https://docs.river.ai/guides/inference-models/) and [reasoning controls](https://docs.river.ai/guides/inference-controls/). GLM-5.4's image input follows [Z.ai's GLM-5.4 guide](https://docs.z.ai/guides/llm/glm-5.4), while River's deployment limits remain authoritative. Kimi-K3.1-Pro's image input follows the model author's [vision guide](https://platform.kimi.ai/docs/guide/use-kimi-vision-model); its Off level is documented as a River extension.
 
 ### What model discovery does
 
