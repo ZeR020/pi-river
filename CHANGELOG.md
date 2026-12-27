@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.2] - 2026-12-27
+
+- Added `zai-org/GLM-5.4` with 262,144 context, 128,000 maximum output, text and image input, and Low / High / Max thinking levels (default Max; reasoning cannot be turned off). Rates per million tokens: $1.12 input, $0.208 cached input and $3.52 output.
+- Rechecked River's public inference and Console API contracts and existing model metadata; no other compatibility changes were required. Updated the tested Pi version to 1.5.0.
+
 ## [0.3.1] - 2026-12-15
 
 - Expanded the npm description and keywords and added a [Pi package gallery](https://pi.dev/packages/pi-river) badge to the README. No changes to extension behavior.
