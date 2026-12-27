@@ -12,6 +12,7 @@ const QWEN = "Qwen/Qwen3.8-27B-FP8";
 const KIMI = "moonshotai/Kimi-K3";
 const KIMI_PRO = "moonshotai/Kimi-K3.1-Pro";
 const GLM_FULL = "GLM-5.3";
+const GLM_LATEST = "zai-org/GLM-5.4";
 
 // Request headers are the only layer where null suppresses a header: config- and
 // model-level headers reject null values during auth resolution.
@@ -53,6 +54,8 @@ const METADATA: Record<string, { contextWindow: number; maxTokens: number; image
 	[GLM]: { contextWindow: 1_048_576, maxTokens: 128_000 },
 	// https://docs.river.ai/guides/models/: the full GLM-5.3 is text only (served from nvidia/GLM-5.3-NVFP4).
 	[GLM_FULL]: { contextWindow: 1_048_576, maxTokens: 128_000, image: false },
+	// River's limits are authoritative; Z.ai verifies image input: https://docs.z.ai/guides/llm/glm-5.4
+	[GLM_LATEST]: { contextWindow: 262_144, maxTokens: 128_000 },
 	[NEMOTRON]: { contextWindow: 1_048_576, maxTokens: 1_048_575 },
 	[QWEN]: { contextWindow: 262_144, maxTokens: 262_143 },
 	[KIMI]: { contextWindow: 1_048_576, maxTokens: 1_048_575 },
@@ -65,6 +68,7 @@ const PRICING: Record<string, { input: number; output: number; cacheRead: number
 	[DEEPSEEK_1214]: { input: 0.12, output: 0.48, cacheRead: 0.0024, cacheWrite: 0 },
 	[GLM]: { input: 0.12, output: 0.40, cacheRead: 0.024, cacheWrite: 0 },
 	[GLM_FULL]: { input: 1.12, output: 3.52, cacheRead: 0.13, cacheWrite: 0 },
+	[GLM_LATEST]: { input: 1.12, output: 3.52, cacheRead: 0.208, cacheWrite: 0 },
 	[NEMOTRON]: { input: 0.15, output: 0.45, cacheRead: 0.02, cacheWrite: 0 },
 	[QWEN]: { input: 0.10, output: 2.00, cacheRead: 0.02, cacheWrite: 0 },
 	[KIMI]: { input: 3.00, output: 15.00, cacheRead: 0.30, cacheWrite: 0 },
@@ -93,7 +97,7 @@ export function riverModelIds(body: unknown): string[] {
 
 // https://docs.river.ai/guides/inference-controls/ (River's per-model table is authoritative, incl. Kimi)
 export function riverThinking(id: string): { effort: boolean; map?: Record<string, string | null> } {
-	if (id === GLM || id === GLM_FULL) {
+	if (id === GLM || id === GLM_FULL || id === GLM_LATEST) {
 		return { effort: true, map: { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" } };
 	}
 	if (id === DEEPSEEK || id === DEEPSEEK_1017 || id === DEEPSEEK_1214) {
