@@ -9,3 +9,4 @@ coverage/
 auth.json
 /docs/superpowers/
 /.superpowers/
+/.dev-docs/
